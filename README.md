@@ -229,7 +229,7 @@ This project is intended to be released under the MIT License. Add a `LICENSE` f
 ```text
 MIT License
 
-Copyright (c) <year> <your-name>
+Copyright (c) <2026> <Ayush Garg>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
