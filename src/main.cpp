@@ -8,11 +8,9 @@ using namespace std;
 
 
 bool sendAll(int socket, const std::string& message) {
-
     size_t totalSent = 0;
 
     while (totalSent < message.size()) {
-
         ssize_t bytesSent = send(
             socket,
             message.c_str() + totalSent,
@@ -31,28 +29,59 @@ bool sendAll(int socket, const std::string& message) {
 }
 
 
-// Receive one complete newline-terminated message
-bool receiveLine(int socket, std::string& message) {
 
-    message.clear();
+class BufferedReceiver {
 
-    char ch;
+private:
 
-    while (true) {
+    int socketFD;
 
-        ssize_t bytesReceived = recv(socket, &ch, 1, 0);
+    // Stores received bytes that haven't been processed yet
+    std::string buffer;
 
-        if (bytesReceived <= 0) {
-            return false;
+public:
+
+    BufferedReceiver(int fd) : socketFD(fd) {}
+
+    bool receiveLine(std::string& message) {
+
+        while (true) {
+
+            // Check whether a complete message already exists
+            size_t newlinePos = buffer.find('\n');
+
+            if (newlinePos != std::string::npos) {
+
+                // Extract message before newline
+                message = buffer.substr(0, newlinePos);
+
+                // Remove message and delimiter from buffer
+                buffer.erase(0, newlinePos + 1);
+
+                return true;
+            }
+
+            // No complete message available.
+            // Read a chunk from the socket.
+            char tempBuffer[1024];
+
+            ssize_t bytesReceived = recv(
+                socketFD,
+                tempBuffer,
+                sizeof(tempBuffer),
+                0
+            );
+
+            if (bytesReceived <= 0) {
+                return false;
+            }
+
+            // Append received bytes to persistent buffer
+            buffer.append(tempBuffer, bytesReceived);
         }
-
-        if (ch == '\n') {
-            return true;
-        }
-
-        message += ch;
     }
-}
+};
+
 
 
 int main()
@@ -115,20 +144,22 @@ int main()
 
     cout<<"Request Accepted!!\n";
 
+    BufferedReceiver receiver(clientSocket);
+
 
     // Step 6: Receive message from client
-    string message;
+   string message;
 
     while (true) {
 
-        if (!receiveLine(clientSocket, message)) {
+        if (!receiver.receiveLine(message)) {
             cout << "Client disconnected or receive failed.\n";
-            break;
+            break; 
         }
 
         cout << "Client: " << message << '\n';
 
-        if (message == "exit") {
+        if(message == "exit") {
             cout << "Client requested disconnection.\n";
             break;
         }

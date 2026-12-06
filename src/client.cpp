@@ -6,13 +6,10 @@
 #include <cstring>
 using namespace std;
 
-
 bool sendAll(int socket, const std::string& message) {
-
     size_t totalSent = 0;
 
     while (totalSent < message.size()) {
-
         ssize_t bytesSent = send(
             socket,
             message.c_str() + totalSent,
@@ -31,28 +28,48 @@ bool sendAll(int socket, const std::string& message) {
 }
 
 
-// Receive one complete message
-bool receiveLine(int socket, std::string& message) {
 
-    message.clear();
+class BufferedReceiver {
 
-    char ch;
+private:
+    int socketFD;
+    std::string buffer;
 
-    while (true) {
+public:
+    BufferedReceiver(int fd) : socketFD(fd) {}
 
-        ssize_t bytesReceived = recv(socket, &ch, 1, 0);
+    bool receiveLine(std::string& message) {
 
-        if (bytesReceived <= 0) {
-            return false;
+        while (true) {
+
+            size_t newlinePos = buffer.find('\n');
+
+            if (newlinePos != std::string::npos) {
+
+                message = buffer.substr(0, newlinePos);
+
+                buffer.erase(0, newlinePos + 1);
+
+                return true;
+            }
+
+            char tempBuffer[1024];
+
+            ssize_t bytesReceived = recv(
+                socketFD,
+                tempBuffer,
+                sizeof(tempBuffer),
+                0
+            );
+
+            if (bytesReceived <= 0) {
+                return false;
+            }
+
+            buffer.append(tempBuffer, bytesReceived);
         }
-
-        if (ch == '\n') {
-            return true;
-        }
-
-        message += ch;
     }
-}
+};
 
 
 int main() {
@@ -96,6 +113,8 @@ int main() {
 
     cout << "Connected to server successfully!\n";
 
+    BufferedReceiver receiver(clientSocket);
+
     //Connection continuous
     string message;
     string response;
@@ -120,7 +139,7 @@ int main() {
         }
 
         // Receive server response
-        if (!receiveLine(clientSocket, response)) {
+        if (!receiver.receiveLine(response)) {
             cout << "Server disconnected or receive failed.\n";
             break;
         }
