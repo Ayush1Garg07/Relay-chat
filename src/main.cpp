@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <cstring>
 #include <string>
+#include <thread>
 using namespace std;
 
 
@@ -37,13 +38,13 @@ private:
     int socketFD;
 
     // Stores received bytes that haven't been processed yet
-    std::string buffer;
+    string buffer;
 
 public:
 
     BufferedReceiver(int fd) : socketFD(fd) {}
 
-    bool receiveLine(std::string& message) {
+    bool receiveLine(string& message) {
 
         while (true) {
 
@@ -81,6 +82,46 @@ public:
         }
     }
 };
+
+
+void handleClient(int clientSocket) {
+
+    cout << "Client handler started. Socket: "<< clientSocket << '\n';
+
+    BufferedReceiver receiver(clientSocket);
+
+    string message;
+
+    while (true) {
+
+        if (!receiver.receiveLine(message)) {
+
+            cout << "Client disconnected. Socket: "<< clientSocket << '\n';
+
+            break;
+        }
+
+        cout << "Client [" << clientSocket<< "]: " << message << '\n';
+
+        if (message == "exit") {
+            cout << "Client requested disconnection.\n";
+            break;
+        }
+
+        string response = "Message received!";
+
+        if (!sendAll(clientSocket, response + "\n")) {
+            perror("Send failed");
+            break;
+        }
+
+        cout << "Server [" << clientSocket << "]: " << response << '\n';
+    }
+
+    close(clientSocket);
+
+    cout << "Connection closed for socket: " << clientSocket << '\n';
+}
 
 
 
@@ -132,53 +173,30 @@ int main()
 
     cout<<"Server is listening on port 8080....\n";
 
-
-    //Accept the client request
-    int clientSocket = accept(serverSocket, nullptr, nullptr);
-
-    if(clientSocket == -1){
-        perror("Accept failed!!!\n");
-        close(clientSocket);
-        return 1;
-    }
-
-    cout<<"Request Accepted!!\n";
-
-    BufferedReceiver receiver(clientSocket);
-
-
-    // Step 6: Receive message from client
-   string message;
+    
+    // Continuously accept multiple clients
 
     while (true) {
 
-        if (!receiver.receiveLine(message)) {
-            cout << "Client disconnected or receive failed.\n";
-            break; 
+        int clientSocket = accept(
+            serverSocket,
+            nullptr,
+            nullptr
+        );
+
+        if (clientSocket == -1) {
+            perror("Accept failed");
+            continue;
         }
 
-        cout << "Client: " << message << '\n';
+        cout << "New client connected! Socket: " << clientSocket << '\n';
 
-        if(message == "exit") {
-            cout << "Client requested disconnection.\n";
-            break;
-        }
+        // Create a separate thread for this client
 
-        string response = "Message received!";
+        thread clientThread(handleClient, clientSocket);
 
-        if (!sendAll(clientSocket, response + "\n")) {
-            perror("Send failed");
-            break;
-        }
+        // Allow the thread to execute independently
 
-        cout << "Server: " << response << '\n';
+        clientThread.detach();
     }
-
-    // 8. Cleanup
-    close(clientSocket);
-    close(serverSocket);
-
-    cout << "Server shut down.\n";
-
-    return 0;
 }
